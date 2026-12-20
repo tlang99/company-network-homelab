@@ -47,3 +47,9 @@ Admin and daily-use accounts are kept separate: the account used for normal work
 | SG-Marketing | Marketing department |
 
 Group descriptions will be finalized once groups are assigned to resources (file shares, GPO filtering).
+
+## Group Policy
+
+| GPO | Linked to | Setting | Purpose |
+|---|---|---|---|
+| Admin Workstations - Logon Restrictions | Workstations/Admin | Allow log on locally = Administrators | Only admins can sign in to admin workstations |

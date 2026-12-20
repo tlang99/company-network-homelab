@@ -64,9 +64,19 @@ Client → DC-01 ─┬─ langlabs.internal → answered by DC-01
   - *Why:* resolves IPs to names for logs and troubleshooting; secure updates mean only authenticated domain members can register records.
   - *Verified:* `ipconfig /registerdns` created PTR records; `nslookup` now identifies the server as `DC-01.langlabs.internal`.
 
+## 7. Group Policy
+
+- **Created GPO `Admin Workstations - Logon Restrictions`**, linked to `Workstations/Admin`.
+- **Setting:** Computer Configuration → Policies → Windows Settings → Security Settings → Local Policies → User Rights Assignment → **Allow log on locally = Administrators**.
+  - *Why:* by default, workstations grant this right to the built-in Users group, which contains Domain Users, so any domain user could sign in to the admin workstation. On domain-joined machines the local Administrators group includes Domain Admins, so admin access is kept.
+  - *Why Allow instead of Deny:* Deny log on locally overrides Allow, so a Deny-based rule risks locking out admins who end up in a denied group.
+  - *Why linked at `Admin` and not `Workstations`:* the restriction should apply only to admin workstations, not to standard user desktops.
+  - *Verified:* `gpupdate /force` then `gpresult /r /scope computer` lists the GPO; sign-in as `tlang` refused; `tlang.admin` still signs in.
+
 ## Roadmap
 
-- [ ] Group Policy: restrict sign-in to admin workstations, password policy, login banner
+- [x] Group Policy: restrict sign-in to admin workstations
+- [ ] Group Policy: password policy, login banner
 - [ ] Group descriptions, once groups have assigned purposes
 - [ ] LDAPS (AD Certificate Services) + AD authentication for FW-01
 - [ ] Key-based SSH for `tlang.admin`; disable password login
