@@ -1,0 +1,76 @@
+# Build log
+
+Each step lists what was done, why, and how it was verified.
+
+## 1. Firewall (FW-01)
+
+- **Created FW-01** with two network adapters: VMnet8 (NAT) and the `CORP-LAN` LAN segment.
+  - *Why:* a firewall must sit between two networks to filter traffic. A LAN segment was used for the inside network because VMware runs no DHCP server on LAN segments.
+- **Installed OPNsense** (ZFS, stripe, single disk).
+- **Assigned interfaces** by matching VMware MAC addresses: `em0` = WAN, `em1` = LAN.
+  - *Verified:* console shows `LAN (em1) → 192.168.1.1/24` and `WAN (em0) → DHCP` from 192.168.54.0/24.
+- **Kept defaults** for routing, outbound NAT and LAN DHCP.
+
+## 2. Admin workstation (IT-01)
+
+- **Created IT-01** (Windows 11 Pro) on `CORP-LAN` as the dedicated management machine.
+- **Fixed a DNS failure:** Unbound's recursive mode failed behind three NAT layers; switched to forwarding (upstream 192.168.54.2). See [troubleshooting #1](../troubleshooting/troubleshooting.md#1-workstation-cant-resolve-names).
+
+## 3. Firewall hardening
+
+- **SSH enabled on the LAN interface only.** *Why:* management access must never be reachable from the WAN.
+- **Root SSH login disabled** (OPNsense default, confirmed).
+- **Named admin account `tlang.admin`** created on OPNsense for SSH. This is a local firewall account, separate from the AD account of the same name.
+- **Current state:** password authentication enabled; key-based auth planned.
+
+## 4. Domain controller (DC-01)
+
+- **Created DC-01** (Server 2025, Desktop Experience) on `CORP-LAN`.
+- **Static IP 192.168.1.2**, gateway and DNS 192.168.1.1.
+  - *Why DNS pointed at FW-01 first:* nothing on DC-01 answers DNS before promotion, and it needed working DNS for activation and updates.
+- **Installed AD DS** and **promoted** DC-01 to a new forest, `langlabs.internal`. The DNS Server role was added during promotion.
+- **DNS client after promotion:** preferred 192.168.1.2 (itself), alternate 127.0.0.1.
+- **DNS forwarder:** 192.168.1.1 (FW-01).
+  - *Verified:* `nslookup langlabs.internal` → 192.168.1.2; `nslookup google.com` → non-authoritative answer.
+- **RDP enabled** as a fallback; day-to-day management is done from IT-01.
+- **Time zone set to Eastern; location services off.** *Why:* servers don't move, and logs should match local time.
+
+## 5. Client DNS
+
+- **DHCP option 6 on FW-01 → 192.168.1.2** (Services → Dnsmasq DNS & DHCP → DHCP Options, LAN).
+  - *Why:* domain members need a DNS server that holds the AD SRV records.
+- **Unbound domain override:** `langlabs.internal` → 192.168.1.2.
+  - *Why:* anything still querying FW-01 can resolve the domain. Only the domain is forwarded, so there's no loop.
+
+**Resolution path:**
+```
+Client → DC-01 ─┬─ langlabs.internal → answered by DC-01
+                └─ everything else  → FW-01 → VMware NAT → internet
+```
+
+## 6. Active Directory setup
+
+- **Joined IT-01** to `langlabs.internal`.
+- **Installed RSAT** on IT-01: AD DS tools, DNS Server tools, Group Policy Management tools.
+  - *Why:* AD is managed from the admin workstation, not by logging in to the DC.
+- **Built the OU structure**, created admin and standard accounts and security groups. Details: [Active Directory](active-directory.md).
+- **Redirected the default computer container** to `OU=Desktops`:
+  ```
+  redircmp "OU=Desktops,OU=Workstations,OU=LANGLABS,DC=langlabs,DC=internal"
+  ```
+  - *Why:* the built-in `Computers` container isn't an OU and can't receive GPOs.
+  - *Verified:* `Get-ADDomain | Select-Object ComputersContainer` returns the new OU. (Required an elevated prompt — see [troubleshooting #2](../troubleshooting/troubleshooting.md#2-redircmp-fails-for-a-domain-admin).)
+- **Created a reverse lookup zone** `1.168.192.in-addr.arpa` (AD-integrated, secure dynamic updates only).
+  - *Why:* resolves IPs to names for logs and troubleshooting; secure updates mean only authenticated domain members can register records.
+  - *Verified:* `ipconfig /registerdns` created PTR records; `nslookup` now identifies the server as `DC-01.langlabs.internal`.
+
+## Roadmap
+
+- [ ] Group Policy: restrict sign-in to admin workstations, password policy, login banner
+- [ ] Group descriptions, once groups have assigned purposes
+- [ ] LDAPS (AD Certificate Services) + AD authentication for FW-01
+- [ ] Key-based SSH for `tlang.admin`; disable password login
+- [ ] External NTP source for the PDC emulator
+- [ ] FS-01 file server: department shares, NTFS/share permissions, AGDLP
+- [ ] Remote host on VMnet8 + VPN on FW-01
+- [ ] Optional: VLANs, second DC, Hyper-V host, hybrid identity with Entra ID

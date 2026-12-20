@@ -1,38 +1,54 @@
 # Troubleshooting log
 
-Each entry follows the same format: symptom → tests → root cause → fix → lesson.
-
-## Contents
+Format for each entry: symptom → tests → root cause → fix → lesson.
 
 1. [Workstation can't resolve names](#1-workstation-cant-resolve-names)
+2. [`redircmp` fails for a Domain Admin](#2-redircmp-fails-for-a-domain-admin)
+3. [Access denied when moving an OU](#3-access-denied-when-moving-an-ou)
 
 ---
 
 ## 1. Workstation can't resolve names
 
-**Symptom**
+**Symptom:** IT-01 couldn't load any website after first boot on `CORP-LAN`.
 
-After first boot on `CORP-LAN`, IT-01 couldn't load any website. FW-01 was running and IT-01 had received a DHCP lease.
-
-**Tests** (run on IT-01)
+**Tests**
 
 | Command | Result | What it proved |
 |---|---|---|
-| `ipconfig /all` | IP in 192.168.1.0/24; gateway, DHCP and DNS = 192.168.1.1 | NIC works; IT-01 reached FW-01's DHCP; LAN side healthy |
-| `ping 192.168.1.1` | Replies | Layer 3 connectivity to the gateway |
-| `ping 8.8.8.8` | Replies | FW-01 is routing and NATing out its WAN; internet path works by IP |
-| `nslookup google.com` | Failed via FW-01 | Problem isolated to name resolution on the firewall |
+| `ipconfig /all` | IP in 192.168.1.0/24; gateway/DHCP/DNS = 192.168.1.1 | NIC and DHCP working; LAN side healthy |
+| `ping 192.168.1.1` | Replies | Gateway reachable |
+| `ping 8.8.8.8` | Replies | Routing and NAT out the WAN work |
+| `nslookup google.com` | Failed | Problem isolated to name resolution on FW-01 |
 
-**Root cause**
+**Root cause:** Unbound runs as a recursive resolver by default, querying root and TLD servers directly. Behind three NAT layers (FW-01, VMware NAT, home router), recursive resolution failed.
 
-OPNsense's DNS service, Unbound, runs as a recursive resolver by default: it walks the DNS hierarchy itself, starting at the root servers, instead of asking one upstream server. In this lab, DNS traffic passes through three NAT layers (FW-01, VMware's NAT device on VMnet8, and the home router). Recursive resolution failed through that path, while forwarding a query to a single upstream resolver worked.
+**Fix:** Services → Unbound DNS → Query Forwarding → forward to 192.168.54.2 (VMware's NAT device, which proxies DNS to the host's resolvers).
 
-**Fix**
+**Lesson:** test one hop at a time. When ping by IP works but names fail, it's DNS.
 
-Switched Unbound to forwarding mode in the OPNsense web GUI (Services → Unbound DNS → Query Forwarding), forwarding to 192.168.54.2, VMware's NAT device, which proxies DNS to the host PC's resolvers.
+---
 
-*Verified:* `nslookup google.com` on IT-01 resolves through FW-01.
+## 2. `redircmp` fails for a Domain Admin
 
-**Lesson**
+**Symptom:** `redircmp` failed on DC-01 while signed in as `tlang.admin`, a member of Domain Admins.
 
-Test one hop at a time: local config → gateway → internet by IP → DNS. When ping by IP works but names fail, it's DNS. Recursive vs. forwarding resolution is a real design choice; behind multiple NAT layers, forwarding is more reliable.
+**Tests:** `whoami /groups` in a normal Command Prompt showed `LANGLABS\Domain Admins` and `BUILTIN\Administrators` as **"Group used for deny only"**, with **Medium Mandatory Level**.
+
+**Root cause:** User Account Control (UAC). Standard prompts run with a filtered token, so admin groups are present but disabled.
+
+**Fix:** ran Command Prompt as administrator. `whoami /groups` then showed both groups as **Enabled** with **High Mandatory Level**, and `redircmp` returned `Redirection was successful.`
+
+**Lesson:** group membership isn't the same as an elevated token. Check `whoami /groups` when a Domain Admin gets denied.
+
+---
+
+## 3. Access denied when moving an OU
+
+**Symptom:** moving an OU in ADUC returned "Access is denied," even as a Domain Admin.
+
+**Root cause:** "Protect object from accidental deletion" adds explicit Deny entries for Delete and Delete Subtree. An AD move includes a delete from the old location, and Deny overrides Allow.
+
+**Fix:** View → Advanced Features → OU Properties → Object tab → cleared protection → moved the OU → re-enabled protection.
+
+**Lesson:** "Access denied" on protected objects isn't a permissions gap. The protection is doing its job.
