@@ -15,3 +15,5 @@
 | Password policy: length over rotation, lockout at 10 | Follows current NIST guidance: long passwords, no forced expiration, lockout limits guessing without easy lockout abuse |
 | Default Domain Policy limited to account policies | Microsoft guidance; `dcgpofix` recovery would erase other settings; purpose-named GPOs are easier to troubleshoot and unlink |
 | SSH on LAN only, root login disabled | Management plane is never exposed to the WAN; actions tied to a named account |
+| IPsec IKEv2 for remote access | Built into Windows (no client install); chosen to learn IPsec. VPN clients use DC-01 (`192.168.1.2`) for DNS so internal names resolve |
+| VPN pool `192.168.2.0/24` | Doesn't overlap CORP-LAN or the lab WAN. Known trade-off: `192.168.2.x` (and CORP-LAN's `192.168.1.x`) are common home-router ranges, so a real remote user on such a network would hit routing conflicts. Production would use an uncommon `10.x` range for both |
