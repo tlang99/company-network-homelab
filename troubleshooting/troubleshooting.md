@@ -5,6 +5,7 @@ Format for each entry: symptom → tests → root cause → fix → lesson.
 1. [Workstation can't resolve names](#1-workstation-cant-resolve-names)
 2. [`redircmp` fails for a Domain Admin](#2-redircmp-fails-for-a-domain-admin)
 3. [Access denied when moving an OU](#3-access-denied-when-moving-an-ou)
+4. [Domain password policy not applying](#4-domain-password-policy-not-applying)
 
 ---
 
@@ -52,3 +53,15 @@ Format for each entry: symptom → tests → root cause → fix → lesson.
 **Fix:** View → Advanced Features → OU Properties → Object tab → cleared protection → moved the OU → re-enabled protection.
 
 **Lesson:** "Access denied" on protected objects isn't a permissions gap. The protection is doing its job.
+
+---
+
+## 4. Domain password policy not applying
+
+**Symptom:** after editing the Default Domain Policy, `net accounts /domain` still showed the defaults (minimum length 7, maximum age 42 days, no lockout).
+
+**Root cause:** domain account policy is enforced by the domain controllers, and DC-01 hadn't refreshed Group Policy yet. Running `gpupdate` on a client doesn't change domain account policy.
+
+**Fix:** ran `gpupdate /force` on DC-01; `net accounts /domain` then showed the new values.
+
+**Lesson:** account policies apply at the DC. Refresh policy on the DC when testing them.

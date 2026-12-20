@@ -12,4 +12,5 @@
 | Dedicated admin workstation (IT-01) + RSAT | Domain controllers aren't used for routine admin work |
 | Flat Users OU with department groups | Small organization; groups handle access, OUs handle policy |
 | AD-integrated reverse zone, secure updates | Replicates with AD; only authenticated domain members can register records |
+| Password policy: length over rotation, lockout at 10 | Follows current NIST guidance: long passwords, no forced expiration, lockout limits guessing without easy lockout abuse |
 | SSH on LAN only, root login disabled | Management plane is never exposed to the WAN; actions tied to a named account |

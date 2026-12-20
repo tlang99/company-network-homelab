@@ -52,4 +52,5 @@ Group descriptions will be finalized once groups are assigned to resources (file
 
 | GPO | Linked to | Setting | Purpose |
 |---|---|---|---|
+| Default Domain Policy | Domain root | Password and lockout policy (12-char minimum, no expiration, history 24, lockout after 10) | Domain-wide account policy |
 | Admin Workstations - Logon Restrictions | Workstations/Admin | Allow log on locally = Administrators | Only admins can sign in to admin workstations |

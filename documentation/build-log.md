@@ -73,10 +73,29 @@ Client → DC-01 ─┬─ langlabs.internal → answered by DC-01
   - *Why linked at `Admin` and not `Workstations`:* the restriction should apply only to admin workstations, not to standard user desktops.
   - *Verified:* `gpupdate /force` then `gpresult /r /scope computer` lists the GPO; sign-in as `tlang` refused; `tlang.admin` still signs in.
 
+### Password and lockout policy
+
+- **Configured in the Default Domain Policy** (domain root).
+  - *Why the domain root:* domain account policy is only applied from GPOs linked at the domain. Password settings linked to an OU affect local accounts only.
+
+| Setting | Value | Reason |
+|---|---|---|
+| Minimum password length | 12 | Length is the main defense against guessing; above NIST's minimum of 8 |
+| Maximum password age | Unlimited | Current NIST guidance: change only on evidence of compromise; forced rotation encourages predictable patterns |
+| Enforce password history | 24 | Prevents cycling back to recent passwords on reset |
+| Complexity | Enabled | Common in enterprise AD; paired with length rather than relied on alone |
+| Lockout threshold | 10 attempts | Limits brute force and password spraying; NIST recommends no fewer than 10 |
+| Lockout duration / reset counter | 15 / 15 minutes | Slows attacks without long user lockouts |
+
+- *Verified:* `net accounts /domain` shows the values above. (Required `gpupdate /force` on DC-01 — see [troubleshooting #4](../troubleshooting/troubleshooting.md#4-domain-password-policy-not-applying).)
+- *Known limitation:* AD's built-in policy can't block breached or common passwords.
+
 ## Roadmap
 
 - [x] Group Policy: restrict sign-in to admin workstations
-- [ ] Group Policy: password policy, login banner
+- [x] Group Policy: domain password and lockout policy
+- [ ] Group Policy: login banner
+- [ ] Fine-grained password policy for admin accounts
 - [ ] Group descriptions, once groups have assigned purposes
 - [ ] LDAPS (AD Certificate Services) + AD authentication for FW-01
 - [ ] Key-based SSH for `tlang.admin`; disable password login
