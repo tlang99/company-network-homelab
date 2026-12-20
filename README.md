@@ -48,13 +48,12 @@ Domain: `langlabs.internal` · LAN: `192.168.1.0/24` · DHCP pool: `.100–.199`
 
 ## Status
 
-**Done:** firewall, DNS design, domain controller, admin workstation, OU structure, reverse DNS, admin workstation sign-in restriction (GPO), domain password and lockout policy, logon banner
+**Done:** firewall, DNS design, domain controller, admin workstation, OU structure, reverse DNS, admin workstation sign-in restriction (GPO), domain password and lockout policy, logon banner, AD sign-in for FW-01 (LDAPS)
 
 **Next:**
 - [ ] Restrict RDP to the DC to the admin workstation
-- [ ] LDAPS + AD authentication for FW-01
 - [ ] FS-01 file server and department shares
-- [ ] Remote host + VPN
+- [ ] Remote host + IPsec VPN with RADIUS sign-in (in progress)
 
 Full roadmap: [build log](documentation/build-log.md#roadmap)
 

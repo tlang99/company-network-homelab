@@ -35,6 +35,7 @@ langlabs.internal
 |---|---|---|---|
 | `tlang.admin` | Users/Admins | Domain administration from IT-01 | Domain Admins |
 | `tlang` | Users/Standard Users | Daily-use standard account | SG-IT, SG-AllUsers |
+| `ldaps.service` | Users | LDAP bind account for FW-01; read-only directory searches | None beyond default |
 
 Admin and daily-use accounts are kept separate: the account used for normal work never holds admin rights.
 
@@ -45,6 +46,8 @@ Admin and daily-use accounts are kept separate: the account used for normal work
 | SG-AllUsers | All human staff (excludes service and admin accounts, unlike Domain Users) |
 | SG-IT | IT department |
 | SG-Marketing | Marketing department |
+| SG-Firewall-Admins | May sign in to the FW-01 web GUI with AD credentials (full admin) |
+| SG-VPN-Users | May connect to the remote-access VPN (enforced by NPS) |
 
 Group descriptions will be finalized once groups are assigned to resources (file shares, GPO filtering).
 

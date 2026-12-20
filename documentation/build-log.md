@@ -101,6 +101,31 @@ Client → DC-01 ─┬─ langlabs.internal → answered by DC-01
   - *Why Computer Configuration:* the banner appears before anyone signs in, so it's tied to the machine, not a user.
   - *Verified:* banner shown and acknowledged before sign-in on IT-01.
 
+## 8. Firewall sign-in with AD (LDAPS)
+
+- **Created a self-signed certificate on DC-01** for LDAPS (valid until 2031) and imported its public certificate into FW-01 under System → Trust → Authorities as `LangLabs - Root - CA`.
+  - *Why:* LDAP over SSL (port 636) encrypts the bind and every query, so credentials never cross the network in clear text. Windows Server 2025 also requires LDAP signing by default, which plain LDAP from OPNsense doesn't do.
+  - *Why the import:* FW-01 must trust the issuer of the DC's certificate, or the TLS handshake fails.
+- **Created a dedicated bind account**, `ldaps.service`, used only by FW-01 to search the directory. Its password is stored in a password manager, not in this repo.
+- **Added DC-01 as an LDAP server** (System → Access → Servers):
+
+| Setting | Value | Reason |
+|---|---|---|
+| Hostname | `DC-01.langlabs.internal` | Must match the name on the DC's certificate; resolves through the Unbound domain override |
+| Port / transport | 636 / SSL - Encrypted | LDAPS |
+| Base DN | `DC=langlabs,DC=internal` | Domain root |
+| Authentication container | `OU=Users,OU=LANGLABS,...` (entire subtree) | Covers Admins and Standard Users |
+| Extended Query | `memberOf=CN=SG-Firewall-Admins,...` | Only members of this group can sign in |
+| User naming attribute | `sAMAccountName` | Users sign in with their AD username |
+| Synchronize groups / Limit groups | On / `SG-Firewall-Admins` | Maps the AD group to the matching OPNsense group; no other AD group can grant firewall rights |
+| Automatic user creation | On | Creates the OPNsense user record on first sign-in |
+
+- **Created a local OPNsense group `SG-Firewall-Admins`** with all pages, so the synced AD group grants full admin rights.
+- **Kept Local Database enabled** alongside LDAP for web GUI sign-in, so the firewall stays reachable if DC-01 or its certificate fails.
+  - *Verified:* `tlang.admin` (in `SG-Firewall-Admins`) signs in with AD credentials and receives admin rights.
+  - *Known limitations:* plain `memberOf` matches direct members only (nested groups would need `memberOf:1.2.840.113556.1.4.1941:=`). Auto-created users stay on FW-01 after leaving the group; sign-in is blocked, but the local record must be deleted manually during offboarding. The self-signed certificate must be renewed manually before 2031.
+  - See [troubleshooting #6](../troubleshooting/troubleshooting.md#6-dc-keeps-presenting-an-old-ldaps-certificate) for the stale certificate issue hit during setup.
+
 ## Roadmap
 
 - [x] Group Policy: restrict sign-in to admin workstations
@@ -109,9 +134,11 @@ Client → DC-01 ─┬─ langlabs.internal → answered by DC-01
 - [ ] Restrict RDP to DC-01 to IT-01 only (DHCP static mapping for IT-01 + firewall rule)
 - [ ] Fine-grained password policy for admin accounts
 - [ ] Group descriptions, once groups have assigned purposes
-- [ ] LDAPS (AD Certificate Services) + AD authentication for FW-01
+- [x] LDAPS + AD sign-in for FW-01
+- [ ] Replace self-signed LDAPS certificate with AD Certificate Services (auto-renewal)
+- [ ] Separate local break-glass account on FW-01 (distinct from AD `tlang.admin`)
 - [ ] Key-based SSH for `tlang.admin`; disable password login
 - [ ] External NTP source for the PDC emulator
 - [ ] FS-01 file server: department shares, NTFS/share permissions, AGDLP
-- [ ] Remote host on VMnet8 + VPN on FW-01
+- [ ] Remote host on VMnet8 + IPsec IKEv2 VPN on FW-01, authenticated by NPS/RADIUS (in progress)
 - [ ] Optional: VLANs, second DC, Hyper-V host, hybrid identity with Entra ID

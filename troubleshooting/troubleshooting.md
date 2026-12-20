@@ -6,6 +6,8 @@ Format for each entry: symptom → tests → root cause → fix → lesson.
 2. [`redircmp` fails for a Domain Admin](#2-redircmp-fails-for-a-domain-admin)
 3. [Access denied when moving an OU](#3-access-denied-when-moving-an-ou)
 4. [Domain password policy not applying](#4-domain-password-policy-not-applying)
+5. [FW-01 WAN has no IP address](#5-fw-01-wan-has-no-ip-address)
+6. [DC keeps presenting an old LDAPS certificate](#6-dc-keeps-presenting-an-old-ldaps-certificate)
 
 ---
 
@@ -65,3 +67,37 @@ Format for each entry: symptom → tests → root cause → fix → lesson.
 **Fix:** ran `gpupdate /force` on DC-01; `net accounts /domain` then showed the new values.
 
 **Lesson:** account policies apply at the DC. Refresh policy on the DC when testing them.
+
+---
+
+## 5. FW-01 WAN has no IP address
+
+**Symptom:** FW-01 lost internet access; the console and dashboard showed no address on WAN (`em0`).
+
+**Tests:** checked the VM's network adapter (NAT, connected), then `services.msc` on the host PC.
+
+**Root cause:** the **VMware DHCP Service** and **VMware NAT Service** on the host had stopped, so VMnet8 had no DHCP server to lease FW-01 an address.
+
+**Fix:** started both services and set them to Automatic, then renewed the WAN lease on FW-01; WAN returned with `192.168.54.131`.
+
+**Lesson:** in a nested lab, check the hypervisor layer too. A host-side failure can look exactly like a firewall problem.
+
+---
+
+## 6. DC keeps presenting an old LDAPS certificate
+
+**Symptom:** after creating a new self-signed certificate for LDAPS, FW-01 kept receiving an earlier certificate from DC-01, so LDAPS validation failed.
+
+**Root cause:** Active Directory chooses its LDAPS certificate itself. It checks the NTDS service certificate store first, then the computer's Personal store. An earlier certificate left in the NTDS store kept winning.
+
+**Fix:** deleted the old certificate from the NTDS service store (held in the registry under `HKLM\SOFTWARE\Microsoft\Cryptography\Services\NTDS\SystemCertificates\My\Certificates`), then forced AD to reload its certificate without a reboot by importing this LDIF with `ldifde -i -f renew.ldf`:
+
+```
+dn:
+changetype: modify
+add: renewServerCertificate
+renewServerCertificate: 1
+-
+```
+
+**Lesson:** keep exactly one LDAPS certificate on a DC, ideally in the NTDS store so it's the one AD picks, and remove old certificates when replacing it.

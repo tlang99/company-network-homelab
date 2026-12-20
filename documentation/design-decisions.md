@@ -17,3 +17,11 @@
 | SSH on LAN only, root login disabled | Management plane is never exposed to the WAN; actions tied to a named account |
 | IPsec IKEv2 for remote access | Built into Windows (no client install); chosen to learn IPsec. VPN clients use DC-01 (`192.168.1.2`) for DNS so internal names resolve |
 | VPN pool `192.168.2.0/24` | Doesn't overlap CORP-LAN or the lab WAN. Known trade-off: `192.168.2.x` (and CORP-LAN's `192.168.1.x`) are common home-router ranges, so a real remote user on such a network would hit routing conflicts. Production would use an uncommon `10.x` range for both |
+| LDAPS for firewall sign-in, by FQDN | Encrypts credentials in transit; the FQDN matches the DC certificate so the TLS check passes |
+| Dedicated LDAP bind account | Limits what a leaked firewall config exposes; the account only reads the directory |
+| Firewall sign-in limited to `SG-Firewall-Admins` | Least privilege: Extended Query controls who can sign in, Limit groups controls which groups grant rights |
+| Local Database kept as fallback | Avoids lockout if DC-01 or the LDAPS certificate fails |
+| Self-signed LDAPS certificate | Quick to stand up in a lab; production would use AD CS for automatic renewal |
+| RADIUS (NPS) for VPN sign-in, not LDAP | Windows' IKEv2 client sends an MS-CHAPv2 hash, which LDAP can't verify; NPS checks it against AD |
+| NPS on DC-01 | Small organization with no spare server; production would use a member server |
+| Dedicated `SG-VPN-Users` group | Least privilege: office-only staff don't need remote access, and access is revoked by removing one group membership |
