@@ -13,4 +13,5 @@
 | Flat Users OU with department groups | Small organization; groups handle access, OUs handle policy |
 | AD-integrated reverse zone, secure updates | Replicates with AD; only authenticated domain members can register records |
 | Password policy: length over rotation, lockout at 10 | Follows current NIST guidance: long passwords, no forced expiration, lockout limits guessing without easy lockout abuse |
+| Default Domain Policy limited to account policies | Microsoft guidance; `dcgpofix` recovery would erase other settings; purpose-named GPOs are easier to troubleshoot and unlink |
 | SSH on LAN only, root login disabled | Management plane is never exposed to the WAN; actions tied to a named account |

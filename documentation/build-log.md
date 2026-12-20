@@ -90,11 +90,23 @@ Client → DC-01 ─┬─ langlabs.internal → answered by DC-01
 - *Verified:* `net accounts /domain` shows the values above. (Required `gpupdate /force` on DC-01 — see [troubleshooting #4](../troubleshooting/troubleshooting.md#4-domain-password-policy-not-applying).)
 - *Known limitation:* AD's built-in policy can't block breached or common passwords.
 
+### Logon banner
+
+- **Created GPO `Domain - Logon Banner`**, linked at the domain root.
+- **Settings:** Computer Configuration → Policies → Windows Settings → Security Settings → Local Policies → Security Options:
+  - *Interactive logon: Message title:* "WARNING: This system is restricted to authorized users."
+  - *Interactive logon: Message text:* "This system is for authorized LangLabs use only. Activity may be monitored and recorded. Unauthorized use is prohibited."
+  - *Why the domain root:* the banner should appear on every machine, including DC-01, which sits in the built-in Domain Controllers OU outside `LANGLABS`.
+  - *Why a separate GPO:* the Default Domain Policy is kept for account policies only, per Microsoft guidance. Recovery with `dcgpofix` would wipe anything else stored there, and a separate GPO can be unlinked on its own.
+  - *Why Computer Configuration:* the banner appears before anyone signs in, so it's tied to the machine, not a user.
+  - *Verified:* banner shown and acknowledged before sign-in on IT-01.
+
 ## Roadmap
 
 - [x] Group Policy: restrict sign-in to admin workstations
 - [x] Group Policy: domain password and lockout policy
-- [ ] Group Policy: login banner
+- [x] Group Policy: logon banner
+- [ ] Restrict RDP to DC-01 to IT-01 only (DHCP static mapping for IT-01 + firewall rule)
 - [ ] Fine-grained password policy for admin accounts
 - [ ] Group descriptions, once groups have assigned purposes
 - [ ] LDAPS (AD Certificate Services) + AD authentication for FW-01
