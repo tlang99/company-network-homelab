@@ -189,6 +189,28 @@ Add-VpnConnectionRoute -ConnectionName "LangLabs VPN" -DestinationPrefix "192.16
 
 The built-in Windows IKEv2 client is a lot of work per device: a trusted CA certificate, encryption settings with no GUI (PowerShell or registry only), manual routes for split tunnel, and split-DNS rules. In production this is either deployed automatically (GPO/Intune/RMM) or replaced with an app-based VPN (OpenVPN, FortiClient, WireGuard) that bundles the configuration. That trade-off is the main reason most small businesses use an SSL VPN client instead.
 
+## 10. Network emulation in GNS3 (switch layer)
+
+Goal: replace the flat VMware LAN segment with a real switch (SW-01) so VLANs can be added next. Phase 1 rebuilt the existing flat network inside GNS3 with no addressing changes.
+
+- **Installed GNS3** (local server on the Windows host; the GNS3 VM isn't needed for VMware VMs and the built-in switch).
+- **Added FW-01 and DC-01 as VMware VM templates.**
+  - Settings: adapter type **e1000e** (matched to each VM's `ethernetN.virtualDev` in its `.vmx`, so the guest sees the same NIC and keeps its IP settings); **Linked base VM: off** (GNS3 runs the real VM, not a copy); **On close: send the shutdown signal**; FW-01 with **2 adapters** in WAN/LAN order (GNS3 Ethernet0 = `em0`, Ethernet1 = `em1`).
+  - *Why:* a different adapter type looks like a new NIC to the guest, which would drop DC-01's static IP and could re-trigger OPNsense interface assignment.
+- **Created host-only VMnets** for GNS3's cables (VMnet10–15, DHCP off) and limited GNS3's VMware range to them (Preferences → VMware → Advanced local settings).
+- **Installed VMware Tools** on DC-01 and IT-01, and the `os-vmware` plugin on FW-01.
+  - *Why:* GNS3's graceful stop uses VMware's soft power operations, which need Tools running in the guest. Without them, stopping a node hangs.
+- **Built the topology:**
+  - **SW-01:** GNS3 built-in Ethernet switch, all ports access VLAN 1 (same as the old flat segment).
+  - **FW-01 Ethernet1 (LAN)** and **DC-01** → SW-01.
+  - **FW-01 Ethernet0 (WAN)** → a **Cloud** node bound to *VMware Network Adapter VMnet8*. GNS3 takes over every adapter of a VM it starts, so a Workstation-side "Custom: VMnet8" setting is overwritten; the WAN has to be cabled through the Cloud. The MAC is unchanged, so VMware's DHCP returned the same `192.168.54.131` lease and the VPN target and certificate still match.
+  - **IT-01** → a **Cloud** node bound to VMnet19 (host-only, DHCP off, outside GNS3's range). IT-01 is a Windows 11 VM with a vTPM, so it's encrypted, and GNS3 can't control encrypted VMs (see Design decisions). It runs from Workstation and is patched into SW-01 like a PC plugged into a wall port.
+  - **LT-01** stays outside GNS3 on VMnet8 (the "internet").
+- **Start order:** FW-01 → DC-01 from GNS3, then IT-01 from Workstation. Stop GNS3 nodes from GNS3 only.
+- *Verified:* IT-01 received `192.168.1.141` / gateway `192.168.1.1` by DHCP; pings to `192.168.1.1` (TTL 64) and `192.168.1.2` (TTL 128) succeed; `nslookup dc-01.langlabs.internal` answered by DC-01; `ping 8.8.8.8` and external DNS work. FW-01 console shows WAN `em0` = `192.168.54.131`.
+- Also updated FW-01 to OPNsense 26.7.11 during this step (snapshot first).
+- Problems hit: [troubleshooting #10–13](../troubleshooting/troubleshooting.md#10-gns3-overwrote-fw-01s-wan-adapter).
+
 ## Roadmap
 
 - [x] Group Policy: restrict sign-in to admin workstations
@@ -209,4 +231,7 @@ The built-in Windows IKEv2 client is a lot of work per device: a trusted CA cert
 - [ ] VPN: tighten the IPsec rule from "any" to the services remote users need
 - [ ] OpenVPN with RADIUS as an app-based comparison to IPsec
 - [ ] Windows LAPS for managed local administrator passwords
-- [ ] Optional: VLANs, second DC, Hyper-V host, hybrid identity with Entra ID
+- [x] GNS3 switch layer: flat network rebuilt behind SW-01 (Phase 1)
+- [ ] VLANs on SW-01 with FW-01 as the router (Phase 2)
+- [ ] DHCP domain name: hand out `langlabs.internal` instead of `internal` (DHCP option 15)
+- [ ] Optional: second DC, Hyper-V host, hybrid identity with Entra ID

@@ -30,3 +30,8 @@
 | RADIUS over UDP, not RadSec | NPS doesn't support RADIUS over TLS; traffic stays on CORP-LAN, protected by a long shared secret and required Message-Authenticator |
 | Split tunnel | Only CORP-LAN traffic uses the VPN, so remote users' internet traffic doesn't load the office link. Known gap: internal DNS names don't resolve; revisit with full tunnel when FS-01 or domain-joined laptops arrive |
 | *Block private networks* off on WAN | Lab only: the simulated internet is a private range. On a real internet-facing WAN it stays on |
+| GNS3 for the switch layer | Free, runs the existing VMware VMs unchanged, and its built-in switch supports access and 802.1Q trunk ports for the VLAN phase |
+| GNS3 local server, no GNS3 VM | The GNS3 VM is only needed for QEMU/Docker appliances; VMware VMs and the built-in switch run on the local server |
+| FW-01 WAN through a Cloud node on VMnet8 | GNS3 overwrites every adapter of a VM it starts, so the WAN must be cabled in GNS3. The Cloud keeps it on VMware's NAT network with the same lease, so the VPN and its certificate are unaffected |
+| IT-01 kept encrypted (vTPM), bridged in with a Cloud node | GNS3 drives VMs through `vmrun`, which stops at a password prompt for encrypted VMs, so GNS3 can't start them. Keeping the vTPM keeps Windows 11 supported; IT-01 runs from Workstation and joins SW-01 through VMnet19 |
+| VMware Tools in every guest | GNS3's graceful stop uses VMware soft power operations, which need Tools; without them stop requests hang |

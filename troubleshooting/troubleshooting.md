@@ -134,3 +134,57 @@ renewServerCertificate: 1
 **Fix:** corrected local addresses, re-added Remote Authentication (EAP RADIUS, `%any`), and removed `default` from the IKE and ESP proposals; the regenerated file showed `local_addrs = 192.168.54.131`, a `remote` block with `auth = eap-radius`, and strong-only proposals.
 
 **Lesson:** the GUI is a front end to a config file. Reading the generated file is a quick way to check the configuration before testing.
+
+---
+
+## 10. GNS3 overwrote FW-01's WAN adapter
+
+**Symptom:** after FW-01 was started from GNS3, the console showed `WAN (em0) ->` with no address; LAN clients got "Destination host unreachable" from `192.168.1.1` for internet addresses.
+
+**Tests:** FW-01's VM settings showed both adapters on GNS3 VMnets (VMnet10 and VMnet11). The `.vmx` had `ethernet0.displayname = "VMnet8"` but `ethernet0.vnet = "VMnet10"`.
+
+**Root cause:** GNS3 assigns its own VMnet to every adapter of a VM it starts, including adapters set to Custom in Workstation. The WAN was on a VMnet with nothing else on it.
+
+**Fix:** cabled FW-01 Ethernet0 to a Cloud node bound to *VMware Network Adapter VMnet8*, then reconfigured the WAN (`configctl interface reconfigure wan`). `ifconfig em0` showed `192.168.54.131` with the original MAC.
+
+**Lesson:** once GNS3 manages a VM, all of its connections are made on the GNS3 canvas.
+
+---
+
+## 11. GNS3 stop and update requests time out
+
+**Symptom:** "Operation timeout … Timeout after 60 seconds" on node updates; *Stop all devices* left GNS3 stuck on "Waiting for localhost:3080".
+
+**Tests:** the `.vmx` files showed VMware Tools not installed (`tools.remindInstall`), and one VM had `cleanShutdown = "FALSE"`.
+
+**Root cause:** GNS3's graceful stop uses VMware soft power operations, which require VMware Tools in the guest. With no Tools, the request waits for an answer that never comes and the GNS3 server stops responding.
+
+**Fix:** shut the guests down from inside, restarted GNS3, then installed VMware Tools on the Windows VMs and the `os-vmware` plugin on OPNsense.
+
+**Lesson:** when a hypervisor action hangs, check what the guest has to do to complete it.
+
+---
+
+## 12. GNS3 can't start IT-01 (encrypted VM)
+
+**Symptom:** every GNS3 action on IT-01 timed out after 60 seconds; Workstation showed a lock icon on the VM; GNS3 had not rewired its NIC (`ethernet0.connectiontype` still `pvn`).
+
+**Tests:** ran GNS3's command by hand: `vmrun -T ws start "<path>\IT-01.vmx" nogui`. vmrun stopped at `Encrypted virtual machine password:`.
+
+**Root cause:** Windows 11 VMs in Workstation have a vTPM, which requires VM encryption. GNS3 runs vmrun in the background and has no way to supply the password, so each request hangs until it times out.
+
+**Fix:** kept IT-01 encrypted; set its adapter to VMnet19 (host-only, DHCP off, outside GNS3's VMnet range) and connected it to SW-01 through a Cloud node. IT-01 is started from Workstation.
+
+**Lesson:** run the underlying command yourself to see the prompt or error a tool is hiding.
+
+---
+
+## 13. VMware default folder pointed at an old OneDrive path
+
+**Symptom:** a search of `Documents` didn't find the VMs; they were under `C:\Users\<user>\OneDrive\Documents\Virtual Machines` even though OneDrive wasn't installed.
+
+**Root cause:** uninstalling OneDrive doesn't reset Windows' known-folder locations. `HKCU\…\Explorer\User Shell Folders` still pointed Documents, Pictures, Music and Videos (and their GUID entries) at `OneDrive\…`, and VMware's default VM folder follows Documents.
+
+**Fix:** copied the folders' contents to `%USERPROFILE%\…`, reset the eight registry values to `%USERPROFILE%\Documents` etc., signed out and in, and re-opened the VMs from the new location ("I Moved It", which keeps MAC addresses).
+
+**Lesson:** an app's default path comes from the OS; check where the OS thinks the folder is.

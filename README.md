@@ -1,6 +1,6 @@
 # LangLabs Network Lab
 
-A simulated small-business network built in VMware Workstation Pro to practice Active Directory, DNS, DHCP, firewalling and remote access. Each step is documented with what was done, why, and how it was verified.
+A simulated small-business network built in VMware Workstation Pro and GNS3 to practice Active Directory, DNS, DHCP, firewalling and remote access. Each step is documented with what was done, why, and how it was verified.
 
 ## Topology
 
@@ -16,14 +16,16 @@ flowchart TB
 
     FW["FW-01 · OPNsense<br/>WAN em0: 192.168.54.131 (DHCP) · LAN em1: 192.168.1.1<br/>IPsec IKEv2 VPN · pool 192.168.2.0/24"]
 
-    subgraph CORPLAN["CORP-LAN · 192.168.1.0/24 · langlabs.internal"]
+    subgraph CORPLAN["CORP-LAN · 192.168.1.0/24 · langlabs.internal (GNS3)"]
+        SW["SW-01 · GNS3 Ethernet switch<br/>VLAN 1"]
         DC["DC-01 · Server 2025<br/>192.168.1.2 · AD DS, DNS, NPS (RADIUS)"]
-        IT["IT-01 · Windows 11 Pro<br/>Admin workstation · RSAT"]
+        IT["IT-01 · Windows 11 Pro<br/>Admin workstation · RSAT · DHCP"]
     end
 
     INET --- HOME --- NAT --- FW
-    FW --- DC
-    FW --- IT
+    FW --- SW
+    SW --- DC
+    SW --- IT
     LT --- NAT
     LT -. "IPsec IKEv2 tunnel<br/>(UDP 500/4500)" .-> FW
     FW -. "RADIUS (UDP 1812)" .-> DC
@@ -33,8 +35,9 @@ flowchart TB
 
 | Host | Role | OS | IP |
 |---|---|---|---|
-| FW-01 | Firewall / router, DHCP | OPNsense 26.7 | WAN: DHCP · LAN: 192.168.1.1 |
+| FW-01 | Firewall / router, DHCP | OPNsense 26.7.11 | WAN: DHCP · LAN: 192.168.1.1 |
 | DC-01 | Domain controller, DNS | Windows Server 2025 (Eval) | 192.168.1.2 (static) |
+| SW-01 | Access switch | GNS3 built-in Ethernet switch | — |
 | IT-01 | Admin workstation (domain-joined) | Windows 11 Pro | DHCP |
 | LT-01 | Remote laptop (VPN client, off-site on VMnet8) | Windows 11 Pro | 192.168.54.134 (DHCP) · VPN 192.168.2.x |
 
@@ -51,9 +54,10 @@ Domain: `langlabs.internal` · LAN: `192.168.1.0/24` · DHCP pool: `.100–.199`
 
 ## Status
 
-**Done:** firewall, DNS design, domain controller, admin workstation, OU structure, reverse DNS, admin workstation sign-in restriction (GPO), domain password and lockout policy, logon banner, AD sign-in for FW-01 (LDAPS), remote-access VPN (IPsec IKEv2 + NPS/RADIUS)
+**Done:** firewall, DNS design, domain controller, admin workstation, OU structure, reverse DNS, admin workstation sign-in restriction (GPO), domain password and lockout policy, logon banner, AD sign-in for FW-01 (LDAPS), remote-access VPN (IPsec IKEv2 + NPS/RADIUS), GNS3 switch layer (flat network behind SW-01)
 
 **Next:**
+- [ ] VLANs on SW-01 (Servers, Users, IT, Management) with FW-01 routing between them
 - [ ] Restrict RDP to the DC to the admin workstation
 - [ ] FS-01 file server and department shares
 
