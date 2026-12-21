@@ -33,23 +33,8 @@ Format for each entry: symptom → tests → root cause → fix → lesson.
 
 **Lesson:** test one hop at a time. When ping by IP works but names fail, it's DNS.
 
----
 
-## 2. `redircmp` fails for a Domain Admin
-
-**Symptom:** `redircmp` failed on DC-01 while signed in as `tlang.admin`, a member of Domain Admins.
-
-**Tests:** `whoami /groups` in a normal Command Prompt showed `LANGLABS\Domain Admins` and `BUILTIN\Administrators` as **"Group used for deny only"**, with **Medium Mandatory Level**.
-
-**Root cause:** User Account Control (UAC). Standard prompts run with a filtered token, so admin groups are present but disabled.
-
-**Fix:** ran Command Prompt as administrator. `whoami /groups` then showed both groups as **Enabled** with **High Mandatory Level**, and `redircmp` returned `Redirection was successful.`
-
-**Lesson:** group membership isn't the same as an elevated token. Check `whoami /groups` when a Domain Admin gets denied.
-
----
-
-## 3. Access denied when moving an OU
+## 2. Access denied when moving an OU
 
 **Symptom:** moving an OU in ADUC returned "Access is denied," even as a Domain Admin.
 
@@ -61,7 +46,7 @@ Format for each entry: symptom → tests → root cause → fix → lesson.
 
 ---
 
-## 4. Domain password policy not applying
+## 3. Domain password policy not applying
 
 **Symptom:** after editing the Default Domain Policy, `net accounts /domain` still showed the defaults (minimum length 7, maximum age 42 days, no lockout).
 
@@ -73,7 +58,7 @@ Format for each entry: symptom → tests → root cause → fix → lesson.
 
 ---
 
-## 5. FW-01 WAN has no IP address
+## 4. FW-01 WAN lost it's IP address
 
 **Symptom:** FW-01 lost internet access; the console and dashboard showed no address on WAN (`em0`).
 
@@ -87,7 +72,7 @@ Format for each entry: symptom → tests → root cause → fix → lesson.
 
 ---
 
-## 6. DC keeps presenting an old LDAPS certificate
+## 5. DC keeps presenting an old LDAPS certificate
 
 **Symptom:** after creating a new self-signed certificate for LDAPS, FW-01 kept receiving an earlier certificate from DC-01, so LDAPS validation failed.
 
@@ -109,7 +94,7 @@ renewServerCertificate: 1
 
 ---
 
-## 7. VPN: "Policy match error"
+## 6. VPN: "Policy match error"
 
 **Symptom:** LT-01 failed to connect with "Policy match error" (error 13868).
 
@@ -123,7 +108,7 @@ renewServerCertificate: 1
 
 ---
 
-## 8. VPN: user name and password not recognized (NPS reason 66)
+## 7. VPN: user name and password not recognized (NPS reason 66)
 
 **Symptom:** after the encryption fix, Windows reported that the user name and password weren't recognized, or the authentication protocol wasn't permitted.
 
@@ -137,7 +122,7 @@ renewServerCertificate: 1
 
 ---
 
-## 9. IPsec config errors caught in swanctl.conf
+## 8. IPsec config errors caught in swanctl.conf
 
 **Symptom:** none yet. Reviewing the generated strongSwan config (VPN → IPsec → Mobile & Advanced Settings → swanctl.conf) before the first test showed problems the GUI didn't make obvious.
 
