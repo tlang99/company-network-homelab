@@ -209,6 +209,7 @@ Goal: replace the flat VMware LAN segment with a real switch (SW-01) so VLANs ca
 - **Start order:** FW-01 → DC-01 from GNS3, then IT-01 from Workstation. Stop GNS3 nodes from GNS3 only.
 - *Verified:* IT-01 received `192.168.1.141` / gateway `192.168.1.1` by DHCP; pings to `192.168.1.1` (TTL 64) and `192.168.1.2` (TTL 128) succeed; `nslookup dc-01.langlabs.internal` answered by DC-01; `ping 8.8.8.8` and external DNS work. FW-01 console shows WAN `em0` = `192.168.54.131`.
 - Also updated FW-01 to OPNsense 26.7.11 during this step (snapshot first).
+- **VMnet plan** (Windows hosts allow only VMnet0–19): 0/1/8 VMware defaults (8 = simulated internet) · 10–15 GNS3 pool · 16–17 spare · 18 LT-01 · 19 IT-01.
 - Problems hit: [troubleshooting #10–13](../troubleshooting/troubleshooting.md#10-gns3-overwrote-fw-01s-wan-adapter).
 
 ## Roadmap
@@ -233,5 +234,7 @@ Goal: replace the flat VMware LAN segment with a real switch (SW-01) so VLANs ca
 - [ ] Windows LAPS for managed local administrator passwords
 - [x] GNS3 switch layer: flat network rebuilt behind SW-01 (Phase 1)
 - [ ] VLANs on SW-01 with FW-01 as the router (Phase 2)
+- [ ] ISP side in GNS3: ISP-SW between the VMnet8 cloud and FW-01's WAN; LT-01 bridged in on VMnet18
+- [ ] HOME-RTR (OpenWrt) in front of LT-01 so the VPN crosses NAT on both ends, like a real home user
 - [ ] DHCP domain name: hand out `langlabs.internal` instead of `internal` (DHCP option 15)
 - [ ] Optional: second DC, Hyper-V host, hybrid identity with Entra ID
