@@ -11,20 +11,22 @@ flowchart TB
 
     subgraph VMNET8["VMnet8 — VMware NAT (simulated ISP) · 192.168.54.0/24"]
         NAT["VMware NAT device<br/>192.168.54.2"]
-        REMOTE["Remote host<br/>(planned — VPN)"]
+        LT["LT-01 · Windows 11 Pro<br/>Remote laptop · 192.168.54.134<br/>VPN address 192.168.2.x"]
     end
 
-    FW["FW-01 · OPNsense<br/>WAN em0: DHCP · LAN em1: 192.168.1.1"]
+    FW["FW-01 · OPNsense<br/>WAN em0: 192.168.54.131 (DHCP) · LAN em1: 192.168.1.1<br/>IPsec IKEv2 VPN · pool 192.168.2.0/24"]
 
     subgraph CORPLAN["CORP-LAN · 192.168.1.0/24 · langlabs.internal"]
-        DC["DC-01 · Server 2025<br/>192.168.1.2 · AD DS, DNS"]
+        DC["DC-01 · Server 2025<br/>192.168.1.2 · AD DS, DNS, NPS (RADIUS)"]
         IT["IT-01 · Windows 11 Pro<br/>Admin workstation · RSAT"]
     end
 
     INET --- HOME --- NAT --- FW
     FW --- DC
     FW --- IT
-    REMOTE -.-> NAT
+    LT --- NAT
+    LT -. "IPsec IKEv2 tunnel<br/>(UDP 500/4500)" .-> FW
+    FW -. "RADIUS (UDP 1812)" .-> DC
 ```
 
 ## Inventory
@@ -34,6 +36,7 @@ flowchart TB
 | FW-01 | Firewall / router, DHCP | OPNsense 26.7 | WAN: DHCP · LAN: 192.168.1.1 |
 | DC-01 | Domain controller, DNS | Windows Server 2025 (Eval) | 192.168.1.2 (static) |
 | IT-01 | Admin workstation (domain-joined) | Windows 11 Pro | DHCP |
+| LT-01 | Remote laptop (VPN client, off-site on VMnet8) | Windows 11 Pro | 192.168.54.134 (DHCP) · VPN 192.168.2.x |
 
 Domain: `langlabs.internal` · LAN: `192.168.1.0/24` · DHCP pool: `.100–.199`
 
@@ -48,12 +51,11 @@ Domain: `langlabs.internal` · LAN: `192.168.1.0/24` · DHCP pool: `.100–.199`
 
 ## Status
 
-**Done:** firewall, DNS design, domain controller, admin workstation, OU structure, reverse DNS, admin workstation sign-in restriction (GPO), domain password and lockout policy, logon banner, AD sign-in for FW-01 (LDAPS)
+**Done:** firewall, DNS design, domain controller, admin workstation, OU structure, reverse DNS, admin workstation sign-in restriction (GPO), domain password and lockout policy, logon banner, AD sign-in for FW-01 (LDAPS), remote-access VPN (IPsec IKEv2 + NPS/RADIUS)
 
 **Next:**
 - [ ] Restrict RDP to the DC to the admin workstation
 - [ ] FS-01 file server and department shares
-- [ ] Remote host + IPsec VPN with RADIUS sign-in (in progress)
 
 Full roadmap: [build log](documentation/build-log.md#roadmap)
 

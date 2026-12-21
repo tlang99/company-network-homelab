@@ -126,6 +126,69 @@ Client → DC-01 ─┬─ langlabs.internal → answered by DC-01
   - *Known limitations:* plain `memberOf` matches direct members only (nested groups would need `memberOf:1.2.840.113556.1.4.1941:=`). Auto-created users stay on FW-01 after leaving the group; sign-in is blocked, but the local record must be deleted manually during offboarding. The self-signed certificate must be renewed manually before 2031.
   - See [troubleshooting #6](../troubleshooting/troubleshooting.md#6-dc-keeps-presenting-an-old-ldaps-certificate) for the stale certificate issue hit during setup.
 
+## 9. Remote-access VPN (IPsec IKEv2 + NPS/RADIUS)
+
+**Goal:** a remote laptop (LT-01, on the VMnet8 "internet") signs in to the VPN with its AD account; access limited to members of `SG-VPN-Users`.
+
+**Login flow:** LT-01 → IKEv2 to FW-01 (`192.168.54.131`, UDP 500 then 4500 for NAT-T) → both sides agree on `aes256-sha256-modp2048` → FW-01 proves its identity with its certificate → user signs in with EAP-MSCHAPv2, relayed by FW-01 to NPS on DC-01 over RADIUS → NPS checks AD and the network policy → LT-01 receives an address from `192.168.2.0/24`.
+
+### NPS on DC-01 (RADIUS)
+
+- Installed the Network Policy and Access Services role and registered NPS in AD (`DC-01$` is a member of *RAS and IAS Servers*).
+- Created security group `SG-VPN-Users`.
+- **RADIUS client** `FW-01`, address `192.168.1.1` (the firewall interface facing DC-01, not the WAN address), generated shared secret (stored in a password manager), Message-Authenticator required.
+- **Network policy** `VPN - IPSec Remote Access (SG-VPN-Users)`, processing order 1:
+  - Conditions: Windows Groups = `SG-VPN-Users`, NAS Port Type = Virtual (VPN)
+  - Constraints: EAP type **Microsoft: Secured password (EAP-MSCHAP v2)** only; all "less secure" methods unchecked
+  - Ignore user account dial-in properties (access controlled by group membership only)
+  - *Why:* least privilege. Office-only staff don't need remote access, and access is revoked by removing one group membership.
+
+### FW-01: RADIUS server and certificates
+
+- **System → Access → Servers:** `DC-01 (Radius)`, `192.168.1.2`, port 1812, protocol MSCHAPv2, same shared secret. Selected under **VPN → IPsec → Mobile & Advanced Settings → eap-radius**.
+- **System → Trust:** internal CA `LangLabs VPN CA`, and server certificate `FW-01 IPsec` (type Server, RSA-2048/SHA256, 397 days, CN and IP SAN = `192.168.54.131`). The Server type adds the Server Authentication and IKE Intermediate EKUs Windows requires.
+
+### FW-01: IPsec connection (VPN → IPsec → Connections)
+
+| Setting | Value |
+|---|---|
+| Version / MOBIKE | IKEv2 / on |
+| Proposals (IKE) | `aes256-sha256-modp2048` only (`default` removed) |
+| Local addresses | `192.168.54.131` |
+| Remote addresses | empty (road-warrior clients connect from any address) |
+| Pool | `VPN-Pool` = `192.168.2.0/24`, DNS `192.168.1.2` |
+| Local auth | Public Key, Id `192.168.54.131`, cert `FW-01 IPsec` |
+| Remote auth | EAP RADIUS, EAP Id `%any` |
+| Child | tunnel, local traffic selector `192.168.1.0/24` (split tunnel), ESP `aes256-sha256-modp2048`, rekey 0 (Windows client) |
+
+- **Verified before testing** by reading the generated config at **Mobile & Advanced Settings → swanctl.conf** (see [troubleshooting #9](../troubleshooting/troubleshooting.md#9-ipsec-config-errors-caught-in-swanctlconf)).
+
+### FW-01: firewall rules
+
+- **Interfaces → WAN:** unchecked *Block private networks* (lab only: the simulated internet `192.168.54.0/24` is a private range).
+- **WAN rules** (destination WAN address): UDP 500 (ISAKMP), UDP 4500 (NAT-T), ESP.
+- **IPsec rule:** `192.168.2.0/24` → `192.168.1.0/24`, any protocol ("Allow VPN clients to CORP-LAN").
+
+### Client: LT-01
+
+- Imported `LangLabs VPN CA` into **Local Computer → Trusted Root Certification Authorities**.
+- Created the connection in Settings (Windows built-in, IKEv2, user name and password), then applied the settings the GUI can't:
+
+```powershell
+Set-VpnConnectionIPsecConfiguration -ConnectionName "LangLabs VPN" -EncryptionMethod AES256 `
+  -IntegrityCheckMethod SHA256 -DHGroup Group14 -CipherTransformConstants AES256 `
+  -AuthenticationTransformConstants SHA256128 -PfsGroup PFS2048 -Force
+Set-VpnConnection -Name "LangLabs VPN" -SplitTunneling $true
+Add-VpnConnectionRoute -ConnectionName "LangLabs VPN" -DestinationPrefix "192.168.1.0/24"
+```
+
+- *Verified:* VPN adapter received `192.168.2.1`; `ping 192.168.1.2` replies through the tunnel; internet stays local (split tunnel); FW-01 Status Overview shows Phase 1 up and Phase 2 INSTALLED (`192.168.1.0/24` ↔ `192.168.2.1/32`); DC-01 logged NPS event 6272 (access granted).
+- *Known limitation:* with split tunnel, Windows uses the local network's DNS, so internal names (`*.langlabs.internal`) don't resolve over the VPN. Fine while remote access is by IP; see Roadmap.
+
+### Lessons learned
+
+The built-in Windows IKEv2 client is a lot of work per device: a trusted CA certificate, encryption settings with no GUI (PowerShell or registry only), manual routes for split tunnel, and split-DNS rules. In production this is either deployed automatically (GPO/Intune/RMM) or replaced with an app-based VPN (OpenVPN, FortiClient, WireGuard) that bundles the configuration. That trade-off is the main reason most small businesses use an SSL VPN client instead.
+
 ## Roadmap
 
 - [x] Group Policy: restrict sign-in to admin workstations
@@ -140,5 +203,10 @@ Client → DC-01 ─┬─ langlabs.internal → answered by DC-01
 - [ ] Key-based SSH for `tlang.admin`; disable password login
 - [ ] External NTP source for the PDC emulator
 - [ ] FS-01 file server: department shares, NTFS/share permissions, AGDLP
-- [ ] Remote host on VMnet8 + IPsec IKEv2 VPN on FW-01, authenticated by NPS/RADIUS (in progress)
+- [x] Remote laptop (LT-01) + IPsec IKEv2 VPN on FW-01, authenticated by NPS/RADIUS
+- [ ] VPN: internal name resolution (full tunnel, or split-DNS rule in the deployment profile) before FS-01 or domain-joined laptops
+- [ ] VPN: deploy the CA certificate by GPO and the connection profile by script, instead of by hand
+- [ ] VPN: tighten the IPsec rule from "any" to the services remote users need
+- [ ] OpenVPN with RADIUS as an app-based comparison to IPsec
+- [ ] Windows LAPS for managed local administrator passwords
 - [ ] Optional: VLANs, second DC, Hyper-V host, hybrid identity with Entra ID

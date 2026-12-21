@@ -8,6 +8,9 @@ Format for each entry: symptom → tests → root cause → fix → lesson.
 4. [Domain password policy not applying](#4-domain-password-policy-not-applying)
 5. [FW-01 WAN has no IP address](#5-fw-01-wan-has-no-ip-address)
 6. [DC keeps presenting an old LDAPS certificate](#6-dc-keeps-presenting-an-old-ldaps-certificate)
+7. [VPN: "Policy match error"](#7-vpn-policy-match-error)
+8. [VPN: user name and password not recognized (NPS reason 66)](#8-vpn-user-name-and-password-not-recognized-nps-reason-66)
+9. [IPsec config errors caught in swanctl.conf](#9-ipsec-config-errors-caught-in-swanctlconf)
 
 ---
 
@@ -101,3 +104,48 @@ renewServerCertificate: 1
 ```
 
 **Lesson:** keep exactly one LDAPS certificate on a DC, ideally in the NTDS store so it's the one AD picks, and remove old certificates when replacing it.
+
+**Diagnostic that would have found it in seconds:** from FW-01, `openssl s_client -connect DC-01.langlabs.internal:636 -showcerts` prints the certificate the DC actually presents.
+
+---
+
+## 7. VPN: "Policy match error"
+
+**Symptom:** LT-01 failed to connect with "Policy match error" (error 13868).
+
+**What it meant:** LT-01 reached FW-01, but they couldn't agree on encryption settings (the network path and ports were fine).
+
+**Root cause:** the connection was created in the Settings GUI, which makes a per-user connection. The encryption settings had been applied with `-AllUserConnection`, a different connection, so Windows kept proposing its weak defaults (modp1024), which FW-01 refuses.
+
+**Fix:** ran `Set-VpnConnectionIPsecConfiguration` against the GUI-created connection (without `-AllUserConnection`) to match `aes256-sha256-modp2048`.
+
+**Lesson:** Windows' VPN GUI has no encryption settings. Policy match errors are almost always a proposal mismatch; compare the client's settings with the server's proposals (FW-01's IPsec log lists the proposals received).
+
+---
+
+## 8. VPN: user name and password not recognized (NPS reason 66)
+
+**Symptom:** after the encryption fix, Windows reported that the user name and password weren't recognized, or the authentication protocol wasn't permitted.
+
+**Tests:** DC-01 Event Viewer → Custom Views → Server Roles → Network Policy and Access Services showed **event 6273, reason code 66**: "The user attempted to use an authentication method that is not enabled on the matching network policy." The same event showed the request came from FW-01 (`192.168.1.1`, so the shared secret matched) and matched the VPN network policy (so group and NAS Port Type conditions passed), with EAP Type empty.
+
+**Root cause:** the NPS VPN wizard left the policy's **EAP Types** list empty and enabled only the non-EAP "MS-CHAP-v2" checkbox. Windows' IKEv2 client uses EAP-MSCHAPv2, a different method.
+
+**Fix:** Network policy → Constraints → Authentication Methods → EAP Types → Add **Microsoft: Secured password (EAP-MSCHAP v2)**; unchecked the unused non-EAP methods. Next attempt logged event 6272 (access granted).
+
+**Lesson:** Windows' VPN error text is vague; the NPS event's reason code says exactly which step failed.
+
+---
+
+## 9. IPsec config errors caught in swanctl.conf
+
+**Symptom:** none yet. Reviewing the generated strongSwan config (VPN → IPsec → Mobile & Advanced Settings → swanctl.conf) before the first test showed problems the GUI didn't make obvious.
+
+**Found:**
+- `local_addrs` set to the LAN address `192.168.1.1` instead of the WAN address, so FW-01 wouldn't have answered IKE on the WAN.
+- No `remote` section: the Remote Authentication entry had never saved, so the connection had no way to authenticate users.
+- `default` still selected in both proposal lists, which would have allowed weaker algorithms.
+
+**Fix:** corrected local addresses, re-added Remote Authentication (EAP RADIUS, `%any`), and removed `default` from the IKE and ESP proposals; the regenerated file showed `local_addrs = 192.168.54.131`, a `remote` block with `auth = eap-radius`, and strong-only proposals.
+
+**Lesson:** the GUI is a front end to a config file. Reading the generated file is a quick way to check the configuration before testing.

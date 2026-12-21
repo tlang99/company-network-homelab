@@ -15,7 +15,7 @@
 | Password policy: length over rotation, lockout at 10 | Follows current NIST guidance: long passwords, no forced expiration, lockout limits guessing without easy lockout abuse |
 | Default Domain Policy limited to account policies | Microsoft guidance; `dcgpofix` recovery would erase other settings; purpose-named GPOs are easier to troubleshoot and unlink |
 | SSH on LAN only, root login disabled | Management plane is never exposed to the WAN; actions tied to a named account |
-| IPsec IKEv2 for remote access | Built into Windows (no client install); chosen to learn IPsec. VPN clients use DC-01 (`192.168.1.2`) for DNS so internal names resolve |
+| IPsec IKEv2 for remote access | Built into Windows (no client install); chosen to learn IPsec. Trade-off found in practice: heavy per-device setup (CA cert, crypto via PowerShell, routes) compared with app-based VPNs |
 | VPN pool `192.168.2.0/24` | Doesn't overlap CORP-LAN or the lab WAN. Known trade-off: `192.168.2.x` (and CORP-LAN's `192.168.1.x`) are common home-router ranges, so a real remote user on such a network would hit routing conflicts. Production would use an uncommon `10.x` range for both |
 | LDAPS for firewall sign-in, by FQDN | Encrypts credentials in transit; the FQDN matches the DC certificate so the TLS check passes |
 | Dedicated LDAP bind account | Limits what a leaked firewall config exposes; the account only reads the directory |
@@ -25,3 +25,8 @@
 | RADIUS (NPS) for VPN sign-in, not LDAP | Windows' IKEv2 client sends an MS-CHAPv2 hash, which LDAP can't verify; NPS checks it against AD |
 | NPS on DC-01 | Small organization with no spare server; production would use a member server |
 | Dedicated `SG-VPN-Users` group | Least privilege: office-only staff don't need remote access, and access is revoked by removing one group membership |
+| Certificate for the VPN server, not a pre-shared key | Windows' IKEv2 client doesn't support PSK, and a PSK shared by every user lets anyone holding it impersonate the VPN server |
+| Strong-only proposals (`aes256-sha256-modp2048`) | Windows defaults include modp1024, SHA1 and 3DES; the firewall refuses them, so clients are configured to match |
+| RADIUS over UDP, not RadSec | NPS doesn't support RADIUS over TLS; traffic stays on CORP-LAN, protected by a long shared secret and required Message-Authenticator |
+| Split tunnel | Only CORP-LAN traffic uses the VPN, so remote users' internet traffic doesn't load the office link. Known gap: internal DNS names don't resolve; revisit with full tunnel when FS-01 or domain-joined laptops arrive |
+| *Block private networks* off on WAN | Lab only: the simulated internet is a private range. On a real internet-facing WAN it stays on |
